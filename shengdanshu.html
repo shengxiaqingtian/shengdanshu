@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>🎄 圣诞快乐</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;}
+  body{background:radial-gradient(120% 90% at 50% 110%,#0d2338 0%,#070b18 45%,#02030a 100%);}
+  canvas{display:block;width:100%;height:100%;}
+  .msg{
+    position:fixed;left:0;right:0;bottom:max(4vh,20px);text-align:center;
+    font-family:"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    font-weight:700;font-size:clamp(16px,2.6vw,30px);letter-spacing:.18em;
+    color:#ffe9b5;text-shadow:0 0 12px rgba(255,200,90,.8),0 0 36px rgba(255,150,40,.5);
+    pointer-events:none;animation:pulse 2.6s ease-in-out infinite;
+  }
+  @keyframes pulse{0%,100%{opacity:.72}50%{opacity:1}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="msg">MERRY CHRISTMAS · 圣诞快乐</div>
+<script>
+(() => {
+  'use strict';
+  const cvs = document.getElementById('c');
+  const ctx = cvs.getContext('2d');
+  const TAU = Math.PI * 2;
+  const rand = (a, b) => a + Math.random() * (b - a);
+
+  let W = 0, H = 0, DPR = 1;
+  let snow = [], lights = [], G = null;
+
+  // 彩灯颜色，想换风格改这里
+  const LIGHT_COLORS = ['#ff4d5a','#ffd34d','#5ce1ff','#ff8ad8','#9dff6b','#ffffff','#ffa14d'];
+
+  function geom(){
+    const Ht = Math.min(H * 0.66, W * 0.85);
+    const baseY = H * 0.86;
+    return { Ht, baseY, topY: baseY - Ht, cx: W / 2, Wh: Ht * 0.36 };
+  }
+
+  function tiers(g){
+    const n = 5, out = [];
+    for (let i = 0; i < n; i++){
+      out.push({
+        apexY: g.topY + g.Ht * 0.13 * i,
+        botY:  g.topY + g.Ht * (0.28 + 0.18 * i),
+        halfW: g.Wh * (0.32 + 0.17 * i)
+      });
+    }
+    return out;
+  }
+
+  function build(){
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    cvs.width = Math.round(W * DPR); cvs.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+    G = geom();
+
+    // 雪花
+    snow = [];
+    const n = Math.min(260, Math.round(W * H / 9000));
+    for (let i = 0; i < n; i++){
+      snow.push({
+        x: Math.random() * W, y: Math.random() * H,
+        r: rand(0.6, 2.2), vy: rand(12, 45), vx: rand(-10, 10),
+        ph: Math.random() * TAU
+      });
+    }
+
+    // 树上彩灯（随机撒在每个三角形内部）
+    lights = [];
+    tiers(G).forEach((t, idx) => {
+      const count = 12 + idx * 5;
+      for (let k = 0; k < count; k++){
+        const u = Math.sqrt(Math.random());
+        lights.push({
+          x: G.cx + rand(-1, 1) * t.halfW * u * 0.9,
+          y: t.apexY + (t.botY - t.apexY) * u,
+          r: rand(1.6, 3.4),
+          color: LIGHT_COLORS[(Math.random() * LIGHT_COLORS.length) | 0],
+          ph: Math.random() * TAU,
+          sp: rand(1.4, 3.4)
+        });
+      }
+    });
+  }
+
+  function drawSnow(dt){
+    ctx.save();
+    for (const f of snow){
+      f.y += f.vy * dt;
+      f.x += (f.vx + Math.sin(f.ph + f.y * 0.01) * 12) * dt;
+      if (f.y > H + 4){ f.y = -4; f.x = Math.random() * W; }
+      if (f.x < -4) f.x = W + 4; else if (f.x > W + 4) f.x = -4;
+      ctx.globalAlpha = 0.25 + f.r * 0.28;
+      ctx.fillStyle = '#eaf6ff';
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawStar(x, y, r, rot, glow){
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(rot);
+    const rg = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 3.4);
+    rg.addColorStop(0, `rgba(255,232,150,${0.55 * glow})`);
+    rg.addColorStop(0.4, `rgba(255,190,60,${0.18 * glow})`);
+    rg.addColorStop(1, 'rgba(255,170,40,0)');
+    ctx.fillStyle = rg;
+    ctx.beginPath(); ctx.arc(0, 0, r * 3.4, 0, TAU); ctx.fill();
+
+    ctx.beginPath();
+    for (let i = 0; i < 5; i++){
+      const a1 = -Math.PI / 2 + i * TAU / 5;
+      const a2 = a1 + TAU / 10;
+      ctx.lineTo(Math.cos(a1) * r, Math.sin(a1) * r);
+      ctx.lineTo(Math.cos(a2) * r * 0.42, Math.sin(a2) * r * 0.42);
+    }
+    ctx.closePath();
+    const grd = ctx.createLinearGradient(0, -r, 0, r);
+    grd.addColorStop(0, '#fffbe0');
+    grd.addColorStop(0.5, '#ffd447');
+    grd.addColorStop(1, '#ff9d1c');
+    ctx.fillStyle = grd;
+    ctx.shadowColor = 'rgba(255,200,80,.9)';
+    ctx.shadowBlur = 22 * glow;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function draw(dt, t){
+    ctx.clearRect(0, 0, W, H);
+    drawSnow(dt);
+
+    const g = G, ts = tiers(g);
+
+    // 地面光晕
+    ctx.save();
+    const gg = ctx.createLinearGradient(0, g.baseY, 0, H);
+    gg.addColorStop(0, 'rgba(150,200,255,.22)');
+    gg.addColorStop(1, 'rgba(150,200,255,0)');
+    ctx.fillStyle = gg;
+    ctx.beginPath();
+    ctx.ellipse(g.cx, g.baseY + g.Ht * 0.10, g.Wh * 2.4, g.Ht * 0.16, 0, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+
+    // 树干
+    ctx.fillStyle = '#3d2210';
+    ctx.fillRect(g.cx - g.Wh * 0.10, g.baseY - 4, g.Wh * 0.20, g.Ht * 0.13);
+
+    // 树冠：从下往上画，上层压住下层
+    for (let i = ts.length - 1; i >= 0; i--){
+      const tr = ts[i];
+      ctx.beginPath();
+      ctx.moveTo(g.cx, tr.apexY);
+      ctx.lineTo(g.cx - tr.halfW, tr.botY);
+      ctx.quadraticCurveTo(g.cx, tr.botY + g.Ht * 0.045, g.cx + tr.halfW, tr.botY);
+      ctx.closePath();
+      const grd = ctx.createLinearGradient(0, tr.apexY, 0, tr.botY);
+      grd.addColorStop(0, '#2f9e5c');
+      grd.addColorStop(0.55, '#177a3f');
+      grd.addColorStop(1, '#0a3a20');
+      ctx.fillStyle = grd;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(120,255,180,.14)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    // 彩灯闪烁
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const L of lights){
+      const k = 0.5 + 0.5 * Math.sin(t * L.sp + L.ph);
+      const a = 0.25 + 0.75 * k;
+      ctx.globalAlpha = a;
+      ctx.fillStyle = L.color;
+      ctx.shadowColor = L.color;
+      ctx.shadowBlur = 14 * a;
+      ctx.beginPath();
+      ctx.arc(L.x, L.y, L.r * (0.75 + 0.45 * k), 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 顶端星星
+    const tw = 0.7 + 0.3 * Math.sin(t * 2.2);
+    drawStar(g.cx, g.topY - g.Ht * 0.045, g.Ht * 0.055, Math.sin(t * 0.5) * 0.12, tw);
+  }
+
+  let last = performance.now(), time = 0;
+  function loop(now){
+    const dt = Math.min((now - last) / 1000, 0.05);
+    last = now; time += dt;
+    draw(dt, time);
+    requestAnimationFrame(loop);
+  }
+
+  let rt;
+  window.addEventListener('resize', () => {
+    clearTimeout(rt);
+    rt = setTimeout(build, 150);
+  });
+
+  build();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
